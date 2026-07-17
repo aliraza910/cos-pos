@@ -1,0 +1,271 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── AUTH ─────────────────────────────────────────────────────────────────────
+
+model User {
+  id        Int      @id @default(autoincrement())
+  username  String   @unique
+  password  String
+  fullName  String
+  role      String   @default("cashier") // admin | manager | cashier
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  auditLogs AuditLog[]
+}
+
+// ─── SETTINGS ─────────────────────────────────────────────────────────────────
+
+model Setting {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+// ─── PAYMENT METHODS ──────────────────────────────────────────────────────────
+
+model PaymentMethod {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+// ─── EXPENSE CATEGORIES & EXPENSES ───────────────────────────────────────────
+
+model ExpenseCategory {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  expenses Expense[]
+}
+
+model Expense {
+  id              Int      @id @default(autoincrement())
+  expenseNumber   String   @unique
+  date            String
+  categoryId      Int
+  amount          Float
+  paymentMethod   String
+  notes           String?
+  receiptImageUrl String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  category ExpenseCategory @relation(fields: [categoryId], references: [id])
+}
+
+// ─── CUSTOMERS ────────────────────────────────────────────────────────────────
+
+model Customer {
+  id        Int      @id @default(autoincrement())
+  code      String   @unique
+  name      String
+  phone     String?
+  cnic      String?
+  address   String?
+  notes     String?
+  balance   Float    @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sales         CosmeticSale[]
+  ledgerEntries LedgerEntry[]
+}
+
+// ─── SUPPLIERS ────────────────────────────────────────────────────────────────
+
+model Supplier {
+  id        Int      @id @default(autoincrement())
+  code      String   @unique
+  name      String
+  phone     String?
+  address   String?
+  company   String?
+  balance   Float    @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  purchases     SupplierPurchase[]
+  ledgerEntries LedgerEntry[]
+}
+
+// ─── COSMETIC CATEGORIES ─────────────────────────────────────────────────────
+
+model CosmeticCategory {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  products CosmeticProduct[]
+}
+
+// ─── COSMETIC PRODUCTS ────────────────────────────────────────────────────────
+
+model CosmeticProduct {
+  id           Int      @id @default(autoincrement())
+  sku          String   @unique
+  barcode      String?  @unique
+  name         String
+  brand        String?
+  unit         String?
+  categoryId   Int
+  costPrice    Float    @default(0)
+  sellingPrice Float
+  quantity     Int      @default(0)
+  minStock     Int      @default(5)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  category      CosmeticCategory     @relation(fields: [categoryId], references: [id])
+  saleItems     CosmeticSaleItem[]
+  purchaseItems SupplierPurchaseItem[]
+}
+
+// ─── COSMETIC SALES ───────────────────────────────────────────────────────────
+
+model CosmeticSale {
+  id            Int      @id @default(autoincrement())
+  invoiceNumber String   @unique
+  date          String
+  customerId    Int?
+  discount      Float    @default(0)
+  tax           Float    @default(0)
+  grandTotal    Float
+  paid          Float    @default(0)
+  remaining     Float    @default(0)
+  paymentMethod String
+  notes         String?
+  printType     String   @default("a4")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  customer Customer?         @relation(fields: [customerId], references: [id])
+  items    CosmeticSaleItem[]
+}
+
+model CosmeticSaleItem {
+  id        Int   @id @default(autoincrement())
+  saleId    Int
+  productId Int
+  quantity  Int
+  unitPrice Float
+  discount  Float @default(0)
+  lineTotal Float
+
+  sale    CosmeticSale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product CosmeticProduct @relation(fields: [productId], references: [id])
+}
+
+// ─── SUPPLIER PURCHASES ───────────────────────────────────────────────────────
+
+model SupplierPurchase {
+  id            Int      @id @default(autoincrement())
+  invoiceNumber String   @unique
+  date          String
+  supplierId    Int
+  discount      Float    @default(0)
+  tax           Float    @default(0)
+  grandTotal    Float
+  paid          Float    @default(0)
+  remaining     Float    @default(0)
+  paymentMethod String
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  supplier Supplier              @relation(fields: [supplierId], references: [id])
+  items    SupplierPurchaseItem[]
+}
+
+model SupplierPurchaseItem {
+  id         Int   @id @default(autoincrement())
+  purchaseId Int
+  productId  Int
+  quantity   Int
+  costPrice  Float
+  lineTotal  Float
+
+  purchase SupplierPurchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  product  CosmeticProduct  @relation(fields: [productId], references: [id])
+}
+
+// ─── CASH BOOK / BANK BOOK ────────────────────────────────────────────────────
+
+model CashTransaction {
+  id          Int      @id @default(autoincrement())
+  date        String
+  type        String   // in | out
+  amount      Float
+  description String
+  reference   String?
+  sourceType  String   // cosmetic_sale | supplier_purchase | expense | manual
+  sourceId    Int?
+  balance     Float
+  createdAt   DateTime @default(now())
+}
+
+model BankTransaction {
+  id          Int      @id @default(autoincrement())
+  date        String
+  type        String   // deposit | withdrawal
+  amount      Float
+  description String
+  reference   String?
+  bankName    String?
+  sourceType  String
+  sourceId    Int?
+  balance     Float
+  createdAt   DateTime @default(now())
+}
+
+// ─── LEDGER ───────────────────────────────────────────────────────────────────
+
+model LedgerEntry {
+  id          Int      @id @default(autoincrement())
+  date        String
+  entityType  String   // customer | supplier
+  customerId  Int?
+  supplierId  Int?
+  type        String   // debit | credit
+  amount      Float
+  description String
+  reference   String?
+  balance     Float
+  createdAt   DateTime @default(now())
+
+  customer Customer? @relation(fields: [customerId], references: [id])
+  supplier Supplier? @relation(fields: [supplierId], references: [id])
+}
+
+// ─── AUDIT LOG ────────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int?
+  userName  String
+  action    String
+  module    String
+  recordId  Int?
+  oldValues String?
+  newValues String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+}
